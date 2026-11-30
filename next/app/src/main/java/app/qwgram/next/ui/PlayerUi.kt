@@ -702,6 +702,8 @@ private fun MiniPill(track: Track) {
                 else androidx.compose.material3.CircularWavyProgressIndicator(
                     progress = { Player.progress }, modifier = Modifier.size(38.dp), color = cs.primary, trackColor = cs.onSurface.copy(alpha = 0.18f),
                     amplitude = { amp },
+                    // once the wave has settled flat on pause it stops moving too (no endless redraws while paused)
+                    waveSpeed = if (amp > 0.001f) androidx.compose.material3.WavyProgressIndicatorDefaults.CircularWavelength else 0.dp,
                 )
                 AnimatedContent(Player.playing, transitionSpec = { (scaleIn(spring(0.5f, 600f), initialScale = 0.4f) + fadeIn()).togetherWith(scaleOut(targetScale = 0.4f) + fadeOut()) }, label = "mp") { pl ->
                     Icon(if (pl) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (pl) "Пауза" else "Играть", tint = cs.primary, modifier = Modifier.size(20.dp))

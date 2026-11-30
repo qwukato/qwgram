@@ -184,7 +184,9 @@ object Player {
                 if (d > 0) { durationMs = d; positionMs = p.currentPosition; progress = p.currentPosition / d.toFloat() }
             } catch (_: Exception) {
             }
-            if (playing) h.postDelayed(this, 40)
+            // smooth (25/s) while something big shows the position; 4/s is plenty for the mini player's ring —
+            // far fewer recompositions while music plays in the background of the app
+            if (playing) h.postDelayed(this, if (queue.isEmpty() || PlayerUi.expand.value > 0f) 40L else 250L)
         }
     }
     private val sleeper = Runnable { if (sleepAt > 0) { sleepAt = 0; pause() } }

@@ -1,5 +1,7 @@
 package app.qwgram.next.ui
 
+import kotlinx.coroutines.launch
+
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 
 import android.os.SystemClock
@@ -104,12 +106,19 @@ fun Modifier.motionBlur(): Modifier {
     val (mult, cap) = when (app.qwgram.next.Prefs.motionBlurStrength.value) { "low" -> 0.25f to 12f; "high" -> 0.75f to 45f; else -> 0.45f to 24f }
     val speed = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val last = androidx.compose.runtime.remember { longArrayOf(0L) }
-    // decay: no scroll for a few frames → the blur fades out
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        while (true) {
-            androidx.compose.runtime.withFrameMillis { now ->
-                if (now - last[0] > 40 && speed.floatValue > 0.01f) speed.floatValue = (speed.floatValue * 0.72f).let { if (it < 0.3f) 0f else it }
-            }
+    val decaying = androidx.compose.runtime.remember { booleanArrayOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // the fade-out runs only after a scroll, frame by frame until the blur is gone — never idles in the background
+    fun decay() {
+        if (decaying[0]) return
+        decaying[0] = true
+        scope.launch {
+            try {
+                while (speed.floatValue > 0f) {
+                    androidx.compose.runtime.withFrameMillis { }
+                    if (android.os.SystemClock.uptimeMillis() - last[0] > 40) speed.floatValue = (speed.floatValue * 0.72f).let { if (it < 0.3f) 0f else it }
+                }
+            } finally { decaying[0] = false }
         }
     }
     val conn = androidx.compose.runtime.remember {
@@ -119,6 +128,7 @@ fun Modifier.motionBlur(): Modifier {
                     // smoothed like the original: half the old speed, half the new step
                     speed.floatValue = speed.floatValue * 0.5f + kotlin.math.abs(consumed.y) * 0.5f
                     last[0] = android.os.SystemClock.uptimeMillis()
+                    decay()
                 }
                 return androidx.compose.ui.geometry.Offset.Zero
             }

@@ -218,27 +218,37 @@ private fun Modifier.swipeBack(e: Nav.Entry, scope: CoroutineScope): Modifier = 
         var dx = 0f
         var dy = 0f
         var dragging = false
-        while (true) {
-            val ev = awaitPointerEvent(PointerEventPass.Main)
-            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-            if (!ch.pressed) break
-            tracker.addPosition(ch.uptimeMillis, ch.position)
-            val d = ch.positionChange()
-            if (!dragging) {
-                if (ch.isConsumed) return@awaitEachGesture          // a child took this drag
-                dx += d.x; dy += d.y
-                if (abs(dy) > slop && abs(dy) > abs(dx)) return@awaitEachGesture
-                if (dx < -slop) return@awaitEachGesture
-                if (dx > slop * 0.5f && dx > abs(dy) * 0.9f) { dragging = true; e.dragged = true } else continue
-            }
-            ch.consume()
-            if (e.drag < 0f) e.drag = e.offset.value
-            e.drag = (e.drag + d.x / w).coerceIn(0f, 1f)
-        }
-        if (dragging) {
-            val vx = tracker.calculateVelocity().x
+        var settled = false
+        // whatever ends this gesture (a lifted finger, a cancelled touch, the screen recomposing) the screen is
+        // settled: either it goes back or it springs home — it can never stay stuck half-way (that happened)
+        fun settle(vx: Float) {
+            if (!dragging || settled) return
+            settled = true
             if (e.drag > 0.16f || vx > 250f) Nav.pop()
-            else scope.launch { e.offset.snapTo(e.drag); e.drag = -1f; e.offset.animateTo(0f, Springs.smooth()) }
+            else scope.launch { e.offset.snapTo(e.drag.coerceAtLeast(0f)); e.drag = -1f; e.dragged = false; e.offset.animateTo(0f, Springs.smooth()) }
+        }
+        try {
+            while (true) {
+                val ev = awaitPointerEvent(PointerEventPass.Main)
+                val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                if (!ch.pressed) break
+                tracker.addPosition(ch.uptimeMillis, ch.position)
+                val d = ch.positionChange()
+                if (!dragging) {
+                    if (ch.isConsumed) return@awaitEachGesture          // a child took this drag (e.g. swipe-to-reply)
+                    dx += d.x; dy += d.y
+                    if (abs(dy) > slop && abs(dy) > abs(dx)) return@awaitEachGesture
+                    if (dx < -slop * 0.5f) return@awaitEachGesture
+                    // a clear rightward drag only (it used to start after half a slop and fight the reply swipe)
+                    if (dx > slop && dx > abs(dy) * 1.2f) { dragging = true; e.dragged = true } else continue
+                }
+                ch.consume()
+                if (e.drag < 0f) e.drag = e.offset.value
+                e.drag = (e.drag + d.x / w).coerceIn(0f, 1f)
+            }
+            settle(tracker.calculateVelocity().x)
+        } finally {
+            settle(0f)
         }
     }
 }

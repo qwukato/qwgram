@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material.icons.outlined.VpnKey
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -251,7 +252,24 @@ fun ProxyPage() {
     var add by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     suspend fun reload() { list = Td.callOrNull(TdApi.GetProxies())?.proxies?.toList().orEmpty() }
-    LaunchedEffect(Unit) { reload() }
+    // ping per proxy: ms, -1 = no answer, absent = checking / not checked yet
+    val pings = remember { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
+    var checking by remember { mutableStateOf(false) }
+    suspend fun pingAll() {
+        val l = list ?: return
+        checking = true
+        pings.clear()
+        kotlinx.coroutines.coroutineScope {
+            l.forEach { p ->
+                launch {
+                    val r = kotlinx.coroutines.withTimeoutOrNull(10_000) { Td.callOrNull(TdApi.PingProxy(p.proxy)) }
+                    pings[p.id] = r?.let { (it.seconds * 1000).toInt().coerceAtLeast(1) } ?: -1
+                }
+            }
+        }
+        checking = false
+    }
+    LaunchedEffect(Unit) { reload(); pingAll() }
     PageScaffold("Прокси") {
         val l = list
         if (l == null) { item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { LoadingIndicator() } }; return@PageScaffold }
@@ -260,7 +278,9 @@ fun ProxyPage() {
             l.forEach { p ->
                 val type = when (p.proxy.type) { is TdApi.ProxyTypeMtproto -> "MTProto"; is TdApi.ProxyTypeHttp -> "HTTP"; else -> "SOCKS5" }
                 row {
-                    BaseRow("${p.proxy.server}:${p.proxy.port}", type + if (p.isEnabled) " · подключён" else "", Icons.Outlined.VpnKey, if (p.isEnabled) 0 else 1) {
+                    val ping = pings[p.id]
+                    val pingText = when { ping == null -> if (checking) " · проверка…" else ""; ping < 0 -> " · недоступен"; else -> " · $ping мс" }
+                    BaseRow("${p.proxy.server}:${p.proxy.port}", type + (if (p.isEnabled) " · подключён" else "") + pingText, Icons.Outlined.VpnKey, if (p.isEnabled) 0 else 1) {
                         QSwitch(p.isEnabled) { on ->
                             scope.launch { if (on) Td.callOrNull(TdApi.EnableProxy(p.id)) else Td.callOrNull(TdApi.DisableProxy()); reload() }
                         }
@@ -269,11 +289,14 @@ fun ProxyPage() {
                 }
             }
         }
-        group { action("Добавить прокси", null, Icons.Outlined.Add) { add = true } }
+        group {
+            action("Проверить пинг", if (checking) "Проверяю…" else "Скорость ответа каждого прокси", Icons.Outlined.Speed) { if (!checking) scope.launch { pingAll() } }
+            action("Добавить прокси", null, Icons.Outlined.Add) { add = true }
+        }
     }
     if (add) AddProxyDialog(onDismiss = { add = false }) { proxy ->
         add = false
-        Td.send(TdApi.AddProxy(proxy, true, "")) { scope.launch { reload() } }
+        Td.send(TdApi.AddProxy(proxy, true, "")) { scope.launch { reload(); pingAll() } }
     }
 }
 

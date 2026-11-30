@@ -120,7 +120,7 @@ fun StoriesStrip(modifier: Modifier = Modifier) {
                 Modifier.width(68.dp).clip(RoundedCornerShape(16.dp)).clickable { Stories.compose = true }.padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(Modifier.size(60.dp).border(1.5.dp, cs.outlineVariant, CircleShape).padding(4.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(60.dp).border(1.5.dp, cs.outlineVariant, avatarShape()).padding(4.dp), contentAlignment = Alignment.Center) {
                     TdStore.me?.let { UserAvatar(it, 52.dp) }
                     Box(Modifier.align(Alignment.BottomEnd).size(20.dp).clip(CircleShape).background(cs.primary), contentAlignment = Alignment.Center) {
                         Icon(Icons.Filled.Add, "Новая история", Modifier.size(16.dp), tint = cs.onPrimary)
@@ -138,8 +138,9 @@ fun StoriesStrip(modifier: Modifier = Modifier) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val ring = if (unread) Brush.linearGradient(listOf(cs.primary, cs.tertiary)) else Brush.linearGradient(listOf(cs.outlineVariant, cs.outlineVariant))
-                Box(Modifier.size(60.dp).border(if (unread) 2.5.dp else 1.5.dp, ring, CircleShape).padding(4.dp)) {
-                    if (chat != null) ChatAvatar(chat, 52.dp, Modifier.clip(CircleShape))
+                // the ring follows the chosen avatar shape
+                Box(Modifier.size(60.dp).border(if (unread) 2.5.dp else 1.5.dp, ring, avatarShape()).padding(4.dp)) {
+                    if (chat != null) ChatAvatar(chat, 52.dp)
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
